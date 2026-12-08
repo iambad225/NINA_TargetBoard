@@ -79,7 +79,7 @@ The target list runs down the left side of the panel and the calendar fills the 
 - Type a name in the box at the top and press **Enter** (or **Add**). New names go to the top.
 - Tick a name when it's done; ticked names move to the bottom. **Clear done** removes them.
 - Double-click a name to rename it. Right-click for **Rename**, **Mark as done**, **Remove** and, when there is one, **Show in Targets**. The ✕ that shows on hover removes a name too.
-- The same name is never listed twice. Case, spaces and dashes don't count, so "M 31", "m31" and "M-31" are one name. Adding a ticked name puts it back on the list.
+- The list never holds the same name twice. Case, spaces and dashes don't count, so "M 31", "m31" and "M-31" are one name. Adding a ticked name puts it back on the list.
 - If a target with that name is in your sequences, the entry shows *Sequence: …* under it. Click it to open the target, with its details, in the **Targets** tab.
 - Ctrl+Z does not undo changes to this list.
 
