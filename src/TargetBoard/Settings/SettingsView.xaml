@@ -38,6 +38,7 @@
             <TextBlock Margin="0,6,0,2" FontSize="12" FontWeight="SemiBold" Text="The list" />
             <TextBlock Style="{StaticResource TbHint}" Margin="10,0,0,3" Text="• Double-click a row, or right-click it and choose View details, to open its details under the list; Esc or ✕ closes them. Click a selected row again to deselect it. Right-click a row to mark it done or hide it." />
             <TextBlock Style="{StaticResource TbHint}" Margin="10,0,0,3" Text="• Drag a target set's header to plan its targets one after another, in order." />
+            <TextBlock Style="{StaticResource TbHint}" Margin="10,0,0,3" Text="• The To do tab keeps names of targets you want to shoot some day. Type a name and press Enter, tick it when done, double-click it to rename. If a target of that name is in your sequences, the entry shows its sequence; click that to open the target." />
             <TextBlock Margin="0,6,0,2" FontSize="12" FontWeight="SemiBold" Text="Reading the calendar" />
             <TextBlock Style="{StaticResource TbHint}" Margin="10,0,0,3" Text="• ✓ done, ◐ partly done, ✗ missed. Finished events are faded." />
             <TextBlock Style="{StaticResource TbHint}" Margin="10,0,0,3" Text="• A dashed outline with ⚠ means part of the event lies outside the target's conditions." />

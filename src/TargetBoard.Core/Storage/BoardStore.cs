@@ -45,6 +45,13 @@ namespace TargetBoard.Core.Storage {
                 e.StartUtc = DateTime.SpecifyKind(e.StartUtc, DateTimeKind.Utc);
                 e.EndUtc = DateTime.SpecifyKind(e.EndUtc, DateTimeKind.Utc);
             }
+            data.Todo ??= new List<TodoItem>();
+            data.Todo.RemoveAll(t => t == null || string.IsNullOrWhiteSpace(t.Name));
+            foreach (var t in data.Todo) {
+                if (string.IsNullOrWhiteSpace(t.Id)) t.Id = Guid.NewGuid().ToString("N");
+                t.AddedUtc = DateTime.SpecifyKind(t.AddedUtc, DateTimeKind.Utc);
+                if (t.DoneUtc is DateTime done) t.DoneUtc = DateTime.SpecifyKind(done, DateTimeKind.Utc);
+            }
             return data;
         }
 

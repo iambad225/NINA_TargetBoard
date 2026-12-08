@@ -256,4 +256,56 @@ namespace TargetBoard.Board {
             FileLine = u.FileCreatedUtc == default ? file : $"{file} · created {u.FileCreatedUtc.ToLocalTime():d MMM yyyy}";
         }
     }
+
+    /// <summary>One name on the to-do list.</summary>
+    public sealed class TodoItemVM : ObservableBase {
+        private readonly Action<TodoItemVM, bool> setDone;
+        private string name = "", editText = "", matchText = "", toolTip = "";
+        private bool done, isEditing;
+
+        public TodoItemVM(string id, Action<TodoItemVM, bool> setDone) {
+            Id = id;
+            this.setDone = setDone;
+        }
+
+        public string Id { get; }
+
+        public string Name { get => name; private set => Set(ref name, value); }
+
+        /// <summary>Ticked off. Ticking the box asks the board to record it; the list then reorders.</summary>
+        public bool Done {
+            get => done;
+            set {
+                if (done == value) return;
+                done = value;
+                Raise();
+                setDone(this, value);
+            }
+        }
+
+        public bool IsEditing { get => isEditing; set => Set(ref isEditing, value); }
+        public string EditText { get => editText; set => Set(ref editText, value ?? ""); }
+
+        /// <summary>"Sequence: Autumn Galaxies" when a target of that name is in your sequences; empty otherwise.</summary>
+        public string MatchText { get => matchText; private set => Set(ref matchText, value); }
+        public string? MatchTargetId { get; private set; }
+        public string ToolTip { get => toolTip; private set => Set(ref toolTip, value); }
+
+        public void Update(TodoView v) {
+            Name = v.Name;
+            if (done != v.Done) {
+                done = v.Done;
+                Raise(nameof(Done));
+            }
+            var c = CultureInfo.CurrentCulture;
+            ToolTip = v.Done
+                ? $"Done {v.DoneUtc!.Value.ToLocalTime().ToString("d MMM yyyy", c)}"
+                : $"Added {v.AddedUtc.ToLocalTime().ToString("d MMM yyyy", c)}. Double-click to rename.";
+            var first = v.Matches.FirstOrDefault();
+            MatchTargetId = first?.TargetId;
+            MatchText = first == null ? ""
+                : "Sequence: " + System.IO.Path.GetFileNameWithoutExtension(first.SourceFile)
+                  + (v.Matches.Count > 1 ? $" (+{v.Matches.Count - 1})" : "");
+        }
+    }
 }

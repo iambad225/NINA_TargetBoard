@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0.0
+
+- **To do list.** A **To do** tab above the target list keeps names of targets you want to shoot some day, with no sequence needed. Type a name and press Enter; tick it when done; double-click it to rename; right-click for more. New names go to the top and ticked ones to the bottom, and **Clear done** removes the ticked ones. A name can't be listed twice: "M 31" and "m31" count as the same, and adding a ticked name puts it back on the list.
+- **To do entries find your sequences.** When a target of the same name is in your sequences, the entry shows that sequence's name. Click it to open the target in the **Targets** tab.
+- The list lives in `board.json`. It has nothing to do with the plan: changing it never moves an event and Ctrl+Z doesn't undo it. The board remembers which tab was open.
+
 ## 1.4.0.0
 
 - **Details stay open.** Marking a target done or hiding it from its details no longer closes them, though its row leaves the list. Close them with ✕ or Esc. If the target comes back to the list, it is still selected.

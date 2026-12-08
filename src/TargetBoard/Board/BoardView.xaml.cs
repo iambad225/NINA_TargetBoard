@@ -124,7 +124,8 @@ namespace TargetBoard.Board {
             var focus = Keyboard.FocusedElement as DependencyObject;
             // The calendar handles its own keys (Esc cancels a drag or closes the filter view, Ctrl+Z undoes...).
             if (focus != null && IsInside<CalendarCanvas>(focus)) return;
-            if (e.Key == Key.Escape && vm.DetailsOpen) {
+            // On the To do tab Esc belongs to the text boxes there (clear the name, cancel a rename), not the hidden details.
+            if (e.Key == Key.Escape && vm.DetailsOpen && vm.IsTargetsTab) {
                 vm.DetailsOpen = false;
                 e.Handled = true;
             } else if (e.Key == Key.Z && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && !IsInside<TextBoxBase>(focus)) {
@@ -286,6 +287,74 @@ namespace TargetBoard.Board {
             item.Click += (_, _) => Run(header.ToLowerInvariant(), action);
             return item;
         }
+
+        // ================================================================== the to-do list
+
+        private static TodoItemVM? TodoAt(object? source) {
+            for (var d = source as DependencyObject; d != null; d = StepUp(d)) {
+                if (d is FrameworkElement { DataContext: TodoItemVM item }) return item;
+            }
+            return null;
+        }
+
+        /// <summary>Double-click a name to rename it.</summary>
+        private void TodoName_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => Run("renaming a name", () => {
+            if (e.ClickCount < 2 || Vm == null || TodoAt(sender) is not TodoItemVM item) return;
+            Vm.BeginRename(item);
+            e.Handled = true;
+        });
+
+        /// <summary>The rename box takes the keyboard, with the old name selected, as soon as it shows.</summary>
+        private void TodoEdit_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) {
+            if (sender is not TextBox box || !box.IsVisible) return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => Run("renaming a name", () => {
+                box.Focus();
+                Keyboard.Focus(box);
+                box.SelectAll();
+            })));
+        }
+
+        private void TodoEdit_PreviewKeyDown(object sender, KeyEventArgs e) => Run("renaming a name", () => {
+            if (Vm == null || TodoAt(sender) is not TodoItemVM item) return;
+            if (e.Key == Key.Enter) {
+                Vm.CommitRename(item);
+                e.Handled = true;
+            } else if (e.Key == Key.Escape) {
+                Vm.CancelRename(item);
+                e.Handled = true;
+            }
+        });
+
+        /// <summary>Clicking elsewhere keeps the new name.</summary>
+        private void TodoEdit_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => Run("renaming a name", () => {
+            if (Vm != null && TodoAt(sender) is TodoItemVM item) Vm.CommitRename(item);
+        });
+
+        /// <summary>"Sequence: …" under a name opens that target in the Targets tab.</summary>
+        private void TodoMatch_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => Run("showing the target", () => {
+            if (Vm == null || TodoAt(sender) is not TodoItemVM item) return;
+            Vm.ShowTodoTarget(item);
+            e.Handled = true;
+        });
+
+        private void TodoRows_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e) => Run("opening the to-do menu", () => {
+            var vm = Vm;
+            if (vm == null || IsInside<TextBoxBase>(e.OriginalSource as DependencyObject) || TodoAt(e.OriginalSource) is not TodoItemVM item) return;
+            var menu = new ContextMenu();
+            // Rename once the menu has closed and given the keyboard back, so the rename box keeps it.
+            menu.Items.Add(Item("Rename", () => Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                new Action(() => Run("renaming a name", () => vm.BeginRename(item))))));
+            menu.Items.Add(item.Done
+                ? Item("Mark as not done", () => vm.SetTodoDone(item, false))
+                : Item("Mark as done", () => vm.SetTodoDone(item, true)));
+            if (item.MatchTargetId != null) menu.Items.Add(Item("Show in Targets", () => vm.ShowTodoTarget(item)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Remove", () => vm.RemoveTodo(item)));
+            menu.PlacementTarget = TodoRows;
+            menu.Placement = PlacementMode.MousePoint;
+            menu.IsOpen = true;
+            e.Handled = true;
+        });
 
         // ================================================================== switches
 

@@ -90,6 +90,8 @@ namespace TargetBoard.Core.Models {
         public int SessionGapMinutes { get; set; } = 45;
 
         public BoardViewMode LastView { get; set; } = BoardViewMode.Week;
+        /// <summary>The tab last open in the left column.</summary>
+        public LeftPanelTab LeftTab { get; set; } = LeftPanelTab.Targets;
         public TargetSort Sort { get; set; } = TargetSort.CreatedNewest;
         /// <summary>Show standalone files that copy a panel of a target set as their own rows.</summary>
         public bool ShowLinkedCopies { get; set; }
@@ -126,6 +128,9 @@ namespace TargetBoard.Core.Models {
 
     public enum BoardViewMode { Night, Week, Month }
 
+    /// <summary>What the left column shows: the targets from your sequences, or the to-do list of names.</summary>
+    public enum LeftPanelTab { Targets, Todo }
+
     public enum TargetSort {
         /// <summary>By the date the file was created, newest first.</summary>
         CreatedNewest,
@@ -158,6 +163,15 @@ namespace TargetBoard.Core.Models {
         public bool ConditionsInitialized { get; set; }
         public DateTime FirstSeenUtc { get; set; }
         public DateTime LastSeenUtc { get; set; }
+    }
+
+    /// <summary>A target you want to shoot some day: only a name, on the to-do list. Nothing to do with any sequence.</summary>
+    public sealed class TodoItem {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string Name { get; set; } = "";
+        public DateTime AddedUtc { get; set; }
+        /// <summary>When it was ticked off; null while it is still to do.</summary>
+        public DateTime? DoneUtc { get; set; }
     }
 
     /// <summary>One step of the undo history: the plan as it was before a change.</summary>
@@ -228,5 +242,7 @@ namespace TargetBoard.Core.Models {
         /// stays undone). Set to the night before the first run, so older plans are left as they were.
         /// </summary>
         public DateOnly? AutoSettledThrough { get; set; }
+        /// <summary>The to-do list: names of targets you want to shoot, kept apart from the plan.</summary>
+        public List<TodoItem> Todo { get; set; } = new();
     }
 }

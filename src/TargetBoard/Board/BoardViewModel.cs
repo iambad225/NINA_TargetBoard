@@ -71,11 +71,17 @@ namespace TargetBoard.Board {
         private bool showHidden, showComplete;   // both off when the board opens
         private DropSizeOption dropSize;
         private List<TargetSummary> lastTargets = new();
+        private LeftPanelTab leftTab;
+        private string newTodoName = "";
+        private int openTodos, doneTodos;
+        /// <summary>Counts changes made here, so a background refresh that read the list earlier doesn't put back an old one.</summary>
+        private int todoVersion;
 
         public BoardViewModel(BoardContext context) {
             this.context = context;
             dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
             mode = context.Engine.Settings.LastView;
+            leftTab = context.Engine.Settings.LeftTab;
             anchor = mode == BoardViewMode.Week ? WeekStart(Tonight) : Tonight;
 
             DropSizes = new[] {
@@ -101,6 +107,11 @@ namespace TargetBoard.Board {
             ClearSelectionCommand = new BoardCommand(_ => SelectedListItem = null);
             CloseDetailsCommand = new BoardCommand(_ => DetailsOpen = false);
             UndoCommand = new BoardCommand(_ => Undo());
+            AddTodoCommand = new BoardCommand(_ => AddTodo());
+            ClearTodoInputCommand = new BoardCommand(_ => NewTodoName = "");
+            RemoveTodoCommand = new BoardCommand(p => { if (p is TodoItemVM t) RemoveTodo(t); });
+            ClearDoneTodosCommand = new BoardCommand(_ => ClearDoneTodos());
+            ShowTodoTargetCommand = new BoardCommand(p => { if (p is TodoItemVM t) ShowTodoTarget(t); });
 
             Settings = new SettingsViewModel(context);
 
@@ -326,6 +337,8 @@ namespace TargetBoard.Board {
                     var targets = context.Engine.GetTargets(includeHidden: true);
                     var summary = id != null ? context.Engine.GetTarget(id) : null;
                     var milestones = id != null ? context.Engine.Milestones().Where(x => x.TargetId == id).OrderByDescending(x => x.TimeUtc).Take(30).ToList() : new List<Milestone>();
+                    int todoSeen = Volatile.Read(ref todoVersion);
+                    var todo = context.Engine.GetTodo();
                     _ = dispatcher.BeginInvoke(new Action(() => Safe.Run("refresh", () => {
                         Snapshot = snap;
                         Raise(nameof(CanUndo));
@@ -337,15 +350,154 @@ namespace TargetBoard.Board {
                             // The saved panel sizes are known once the board has loaded (it loads in the background).
                             layoutRestored = true;
                             Raise(nameof(ListPanelWidth));
+                            leftTab = context.Engine.Settings.LeftTab;
+                            Raise(nameof(LeftTab));
+                            Raise(nameof(IsTargetsTab));
+                            Raise(nameof(IsTodoTab));
                         }
                         lastTargets = targets;
                         ApplyTargets(targets);
                         ApplySelected(summary, milestones);
+                        if (todoSeen == todoVersion) ApplyTodo(todo);
                     })));
                 } catch (Exception ex) {
                     Logger.Error("Target Board: refresh failed", ex);
                 }
             });
+        }
+
+        // ------------------------------------------------------------------ left column tabs
+
+        /// <summary>What the left column shows: the targets, or the to-do list. Remembered with the panel sizes.</summary>
+        public LeftPanelTab LeftTab {
+            get => leftTab;
+            set {
+                if (!Set(ref leftTab, value)) return;
+                Raise(nameof(IsTargetsTab));
+                Raise(nameof(IsTodoTab));
+                try {
+                    context.Engine.UpdateLayout(s => s.LeftTab = value);
+                } catch (Exception ex) {
+                    Logger.Error("Target Board: could not save the open tab", ex);
+                }
+            }
+        }
+
+        public bool IsTargetsTab => leftTab == LeftPanelTab.Targets;
+        public bool IsTodoTab => leftTab == LeftPanelTab.Todo;
+
+        // ------------------------------------------------------------------ to-do list
+
+        /// <summary>Names of targets you want to shoot some day. Kept with the board, apart from the plan.</summary>
+        public ObservableCollection<TodoItemVM> Todos { get; } = new();
+
+        public ICommand AddTodoCommand { get; }
+        public ICommand ClearTodoInputCommand { get; }
+        public ICommand RemoveTodoCommand { get; }
+        public ICommand ClearDoneTodosCommand { get; }
+        public ICommand ShowTodoTargetCommand { get; }
+
+        /// <summary>The name being typed in the box above the list.</summary>
+        public string NewTodoName {
+            get => newTodoName;
+            set => Set(ref newTodoName, value ?? "");
+        }
+
+        public string TodoTabText => openTodos > 0 ? $"To do ({openTodos})" : "To do";
+        public bool HasDoneTodos => doneTodos > 0;
+        public string DoneTodosText => doneTodos == 1 ? "1 done" : $"{doneTodos} done";
+
+        private void RefreshTodo() {
+            Interlocked.Increment(ref todoVersion);
+            ApplyTodo(context.Engine.GetTodo());
+        }
+
+        /// <summary>Brings the rows in line with the list, reusing rows so a rename in progress and the scroll position stay.</summary>
+        private void ApplyTodo(List<TodoView> list) {
+            var old = Todos.ToDictionary(t => t.Id);
+            var wanted = new List<TodoItemVM>(list.Count);
+            foreach (var v in list) {
+                if (!old.TryGetValue(v.Id, out var vm)) vm = new TodoItemVM(v.Id, OnTodoTicked);
+                vm.Update(v);
+                wanted.Add(vm);
+            }
+            for (int i = 0; i < wanted.Count; i++) {
+                int at = Todos.IndexOf(wanted[i]);
+                if (at == i) continue;
+                if (at >= 0) Todos.Move(at, i);
+                else Todos.Insert(i, wanted[i]);
+            }
+            while (Todos.Count > wanted.Count) Todos.RemoveAt(Todos.Count - 1);
+
+            openTodos = list.Count(t => !t.Done);
+            doneTodos = list.Count - openTodos;
+            Raise(nameof(TodoTabText));
+            Raise(nameof(HasDoneTodos));
+            Raise(nameof(DoneTodosText));
+        }
+
+        private void AddTodo() {
+            var clean = BoardEngine.CleanTodoName(NewTodoName);
+            switch (context.Engine.AddTodo(clean, out _)) {
+                case TodoAddResult.Empty:
+                    return;
+                case TodoAddResult.Added:
+                    StatusText = $"Added {clean}.";
+                    break;
+                case TodoAddResult.Reopened:
+                    StatusText = $"{clean} is back on the list.";
+                    break;
+                case TodoAddResult.AlreadyListed:
+                    StatusText = $"{clean} is already on the list.";
+                    break;
+            }
+            NewTodoName = "";
+            RefreshTodo();
+        }
+
+        /// <summary>The tick box changed. Recorded after the click has finished, since the row may then move.</summary>
+        private void OnTodoTicked(TodoItemVM item, bool done) {
+            dispatcher.BeginInvoke(new Action(() => Safe.Run("ticking a name", () => {
+                if (!context.Engine.SetTodoDone(item.Id, done) && !done) StatusText = $"{item.Name} is already on the list.";
+                RefreshTodo();
+            })));
+        }
+
+        public void RemoveTodo(TodoItemVM item) {
+            if (context.Engine.RemoveTodo(item.Id)) StatusText = $"Removed {item.Name}.";
+            RefreshTodo();
+        }
+
+        private void ClearDoneTodos() {
+            int n = context.Engine.ClearDoneTodo();
+            if (n > 0) StatusText = n == 1 ? "Removed 1 done name." : $"Removed {n} done names.";
+            RefreshTodo();
+        }
+
+        public void SetTodoDone(TodoItemVM item, bool done) => item.Done = done;
+
+        public void BeginRename(TodoItemVM item) {
+            foreach (var other in Todos.Where(t => t.IsEditing && !ReferenceEquals(t, item))) other.IsEditing = false;
+            item.EditText = item.Name;
+            item.IsEditing = true;
+        }
+
+        public void CommitRename(TodoItemVM item) {
+            if (!item.IsEditing) return;
+            item.IsEditing = false;
+            var clean = BoardEngine.CleanTodoName(item.EditText);
+            if (context.Engine.RenameTodo(item.Id, clean) == TodoRenameResult.Duplicate) StatusText = $"{clean} is already on the list.";
+            RefreshTodo();
+        }
+
+        public void CancelRename(TodoItemVM item) => item.IsEditing = false;
+
+        /// <summary>Opens the target of the same name in the Targets tab, with its details.</summary>
+        public void ShowTodoTarget(TodoItemVM item) {
+            if (item.MatchTargetId == null) return;
+            LeftTab = LeftPanelTab.Targets;
+            SelectTarget(item.MatchTargetId);
+            if (SelectedListItem != null) DetailsOpen = true;
         }
 
         // ------------------------------------------------------------------ target list

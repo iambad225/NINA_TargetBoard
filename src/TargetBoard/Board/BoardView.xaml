@@ -33,6 +33,41 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- A to-do row: hover only; to-do rows have no selection. -->
+        <Style x:Key="TbTodoRow" TargetType="Border">
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#18FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- The tabs above the left column: text with a line under the open one. -->
+        <Style x:Key="TbTab" TargetType="RadioButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="TabBorder" Padding="10,3,10,4" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" CornerRadius="3,3,0,0">
+                            <ContentPresenter x:Name="TabText" Opacity="0.6" TextElement.FontSize="14" TextElement.FontWeight="SemiBold" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#18FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+                                <Setter TargetName="TabText" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="TbHint" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Opacity" Value="0.75" />
@@ -80,6 +115,21 @@
 
             <!-- Left, full height: the target list, with the details of a double-clicked row under it -->
             <Grid x:Name="LeftPanel" Grid.Column="0" Margin="6,6,0,0" Focusable="True" FocusVisualStyle="{x:Null}" Background="Transparent">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Tabs: the targets from your sequences, or the to-do list of names -->
+                <StackPanel Grid.Row="0" Margin="0,0,0,6" Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource TbTab}" GroupName="TbLeftTab" Content="Targets"
+                                 IsChecked="{Binding LeftTab, Converter={StaticResource TbEnumEquals}, ConverterParameter=Targets}" />
+                    <RadioButton Style="{StaticResource TbTab}" GroupName="TbLeftTab" Content="{Binding TodoTabText}"
+                                 IsChecked="{Binding LeftTab, Converter={StaticResource TbEnumEquals}, ConverterParameter=Todo}"
+                                 ToolTip="Names of targets you want to shoot some day" />
+                </StackPanel>
+
+                <Grid x:Name="TargetsPanel" Grid.Row="1" Visibility="{Binding IsTargetsTab, Converter={StaticResource TbBoolToVis}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -354,6 +404,90 @@
                         </Grid>
                     </ScrollViewer>
                 </Border>
+                </Grid>
+
+                <!-- To do: names only, apart from the sequences and the plan -->
+                <DockPanel Grid.Row="1" Visibility="{Binding IsTodoTab, Converter={StaticResource TbBoolToVis}}">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Margin="6,0,0,0" Padding="12,2" Focusable="False" Content="Add" Command="{Binding AddTodoCommand}" />
+                        <Grid>
+                            <TextBox x:Name="TodoInput" FontSize="13" VerticalContentAlignment="Center" MaxLength="100"
+                                     Text="{Binding NewTodoName, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding AddTodoCommand}" />
+                                    <KeyBinding Key="Escape" Command="{Binding ClearTodoInputCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <TextBlock Margin="6,0,0,0" VerticalAlignment="Center" FontSize="13" Opacity="0.5" IsHitTestVisible="False" Text="Add a target name"
+                                       Visibility="{Binding NewTodoName, Converter={StaticResource TbNullToVis}, ConverterParameter=invert}" />
+                        </Grid>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0" Visibility="{Binding HasDoneTodos, Converter={StaticResource TbBoolToVis}}">
+                        <Button DockPanel.Dock="Right" Padding="8,1" Focusable="False" Content="Clear done" Command="{Binding ClearDoneTodosCommand}" ToolTip="Remove the ticked names" />
+                        <TextBlock VerticalAlignment="Center" FontSize="11.5" Opacity="0.75" Text="{Binding DoneTodosText}" />
+                    </DockPanel>
+                    <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" CornerRadius="2">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                                      util:SmoothScroll.Speed="{Binding ListScrollSpeed}"
+                                      util:SmoothScroll.Smooth="{Binding SmoothScrolling}">
+                            <ItemsControl x:Name="TodoRows" Focusable="False" ItemsSource="{Binding Todos}"
+                                          PreviewMouseRightButtonUp="TodoRows_PreviewMouseRightButtonUp">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:TodoItemVM}">
+                                        <Border x:Name="TodoRow" Style="{StaticResource TbTodoRow}" ToolTip="{Binding ToolTip}">
+                                            <DockPanel Margin="0,3">
+                                                <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" Focusable="False" IsChecked="{Binding Done}" ToolTip="Tick when done" />
+                                                <!-- Remove: shown while the mouse is over the row -->
+                                                <Grid DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                    <Grid.Style>
+                                                        <Style TargetType="Grid">
+                                                            <Setter Property="Visibility" Value="Hidden" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Grid.Style>
+                                                    <Button Width="22" Height="22" Padding="0" Focusable="False" Content="✕" ToolTip="Remove from the list"
+                                                            Command="{Binding DataContext.RemoveTodoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}" />
+                                                </Grid>
+                                                <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
+                                                    <Grid>
+                                                        <TextBlock x:Name="TodoName" FontSize="13.5" FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                                   Background="Transparent" MouseLeftButtonDown="TodoName_MouseLeftButtonDown"
+                                                                   Visibility="{Binding IsEditing, Converter={StaticResource TbBoolToVis}, ConverterParameter=invert}" />
+                                                        <TextBox FontSize="13" MaxLength="100" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                                                 Visibility="{Binding IsEditing, Converter={StaticResource TbBoolToVis}}"
+                                                                 IsVisibleChanged="TodoEdit_IsVisibleChanged"
+                                                                 PreviewKeyDown="TodoEdit_PreviewKeyDown"
+                                                                 LostKeyboardFocus="TodoEdit_LostKeyboardFocus" />
+                                                    </Grid>
+                                                    <TextBlock x:Name="TodoMatch" Margin="0,1,0,0" HorizontalAlignment="Left" FontSize="11" Opacity="0.7" Cursor="Hand"
+                                                               Text="{Binding MatchText}" TextTrimming="CharacterEllipsis" Background="Transparent"
+                                                               ToolTip="A target with this name is in your sequences. Click to show it."
+                                                               MouseLeftButtonUp="TodoMatch_MouseLeftButtonUp"
+                                                               Visibility="{Binding MatchText, Converter={StaticResource TbNullToVis}}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Done}" Value="True">
+                                                <Setter TargetName="TodoName" Property="TextDecorations" Value="Strikethrough" />
+                                                <Setter TargetName="TodoName" Property="Opacity" Value="0.55" />
+                                                <Setter TargetName="TodoMatch" Property="Opacity" Value="0.45" />
+                                            </DataTrigger>
+                                            <Trigger SourceName="TodoMatch" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="TodoMatch" Property="TextDecorations" Value="Underline" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </DockPanel>
             </Grid>
 
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns"

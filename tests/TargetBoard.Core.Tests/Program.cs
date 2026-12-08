@@ -45,6 +45,7 @@ namespace TargetBoard.Core.Tests {
             Run(nameof(LoadsBoardFromVersion110), LoadsBoardFromVersion110);
             Run(nameof(MovesSeveralEventsTogether), MovesSeveralEventsTogether);
             Run(nameof(UndoAndLayoutSurviveARestart), UndoAndLayoutSurviveARestart);
+            Run(nameof(TodoListKeepsNames), TodoListKeepsNames);
             Console.WriteLine();
             Console.WriteLine($"{passed} passed, {failed} failed");
             return failed == 0 ? 0 : 1;
@@ -834,6 +835,74 @@ namespace TargetBoard.Core.Tests {
             var board = store.LoadBoard();
             Check(board.Events.Count == 1 && board.Events[0].Duration == TimeSpan.FromHours(2), "the event keeps its block");
             Check(board.Targets.ContainsKey("t1"), "the target loads");
+        }
+
+        private static void TodoListKeepsNames() {
+            var (engine, folder, setClock, m31, _) = FixtureEngine();
+            int changes = 0;
+            engine.Changed += (_, _) => changes++;
+            string undoBefore = engine.UndoLabel ?? "";
+
+            Check(engine.AddTodo("   ", out _) == TodoAddResult.Empty, "a blank name is not added");
+            Check(engine.AddTodo("  Rosette   Nebula ", out var rosette) == TodoAddResult.Added, "a name is added");
+            setClock(Utc("2026-10-25T16:00:00Z"));
+            Check(engine.AddTodo("m31", out var m31Todo) == TodoAddResult.Added, "a second name is added");
+            var list = engine.GetTodo();
+            Check(list.Select(t => t.Name).SequenceEqual(new[] { "m31", "Rosette Nebula" }), $"newest first, spaces tidied: {string.Join(", ", list.Select(t => t.Name))}");
+            Check(engine.AddTodo("M 31", out var again) == TodoAddResult.AlreadyListed && again == m31Todo, "the same name in another spelling is not added twice");
+            Check(engine.AddTodo(new string('x', 300), out var longId) == TodoAddResult.Added
+                  && engine.GetTodo().Single(t => t.Id == longId).Name.Length == BoardEngine.TodoNameMaxLength, "long names are cut");
+            engine.RemoveTodo(longId!);
+
+            // A name that is also a target in the sequences points at it.
+            var m = engine.GetTodo().Single(t => t.Id == m31Todo).Matches;
+            Check(m.Count == 1 && m[0].TargetId == m31.Id, "the entry finds the target of the same name");
+            Check(engine.GetTodo().Single(t => t.Id == rosette).Matches.Count == 0, "no target, no match");
+
+            // Renaming.
+            Check(engine.RenameTodo(rosette!, "M-31") == TodoRenameResult.Duplicate, "renaming to a listed name is refused");
+            Check(engine.RenameTodo(rosette!, " ") == TodoRenameResult.Empty, "renaming to nothing is refused");
+            Check(engine.RenameTodo(rosette!, "NGC 2237") == TodoRenameResult.Renamed && engine.GetTodo().Any(t => t.Name == "NGC 2237"), "renamed");
+
+            // Ticking off: done entries go to the end; adding the name again puts it back.
+            setClock(Utc("2026-10-26T09:00:00Z"));
+            Check(engine.SetTodoDone(m31Todo!, true), "ticked off");
+            list = engine.GetTodo();
+            Check(list.Last().Id == m31Todo && list.Last().Done && list.Last().DoneUtc == Utc("2026-10-26T09:00:00Z"), "a ticked entry goes to the end, with the date");
+            Check(!engine.SetTodoDone(m31Todo!, true), "ticking twice changes nothing");
+            Check(engine.AddTodo("M31", out var back) == TodoAddResult.Reopened && back == m31Todo && !engine.GetTodo().Single(t => t.Id == m31Todo).Done,
+                  "adding a ticked name puts it back");
+            engine.SetTodoDone(m31Todo!, true);
+            engine.AddTodo("M 31", out var fresh);
+            Check(fresh != m31Todo || engine.GetTodo().Count(t => t.Name.Replace(" ", "").ToLowerInvariant() == "m31") == 1, "never listed twice");
+            engine.SetTodoDone(m31Todo!, true);
+            engine.AddTodo("Bubble Nebula", out var bubble);
+            engine.SetTodoDone(bubble!, true);
+            Check(engine.ClearDoneTodo() == 2 && engine.GetTodo().All(t => !t.Done), "clear removes only ticked entries");
+
+            // None of this touches the plan or the undo history.
+            Check(changes == 0, $"the to-do list raised {changes} plan changes");
+            Check((engine.UndoLabel ?? "") == undoBefore, "the to-do list is not in the undo history");
+
+            // Saved with the board.
+            engine.SetTodoDone(rosette!, true);
+            var reloaded = new BoardEngine(new BoardStore(folder), new BuiltInSkyContext(London, LondonZone), () => Utc("2026-10-27T12:00:00Z"));
+            reloaded.Load();
+            var saved = reloaded.GetTodo();
+            Check(saved.Count == engine.GetTodo().Count && saved.Single(t => t.Id == rosette).Done
+                  && saved.Single(t => t.Id == rosette).DoneUtc!.Value.Kind == DateTimeKind.Utc, "the list survives a restart");
+            Check(reloaded.RemoveTodo(rosette!) && !reloaded.GetTodo().Any(t => t.Id == rosette), "removed");
+
+            // A board saved by an older version (no list at all, or an empty entry) still loads.
+            var boardPath = Path.Combine(folder, "board.json");
+            var json = File.ReadAllText(boardPath);
+            int at = json.IndexOf("\"todo\"", StringComparison.Ordinal);
+            Check(at > 0, "the list is in board.json");
+            File.WriteAllText(boardPath, json.Substring(0, at) + "\"todo\": null, \"old\": [" + json.Substring(json.IndexOf('[', at) + 1));
+            var old = new BoardEngine(new BoardStore(folder), new BuiltInSkyContext(London, LondonZone), () => Utc("2026-10-27T12:00:00Z"));
+            old.Load();
+            Check(old.GetTodo().Count == 0 && old.AddTodo("M 33", out _) == TodoAddResult.Added, "a board without a list loads and takes new names");
+            Directory.Delete(folder, true);
         }
 
         private static void UndoAndLayoutSurviveARestart() {

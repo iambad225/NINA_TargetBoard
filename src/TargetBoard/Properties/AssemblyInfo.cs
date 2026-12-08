@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 // [MANDATORY] Unique id of the plugin. Keep it fixed across releases.
 [assembly: Guid("5f0c2a8e-7d41-4b6e-9a3c-2e8d1b7f4c19")]
 
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 // The plugin name. NINA also uses it to find the options page template ("Target Board_Options").
 [assembly: AssemblyTitle("Target Board")]
@@ -47,6 +47,7 @@ Nothing is ever written to your sequences. The board keeps its own files in Docu
 * The mouse wheel over the calendar moves it a night at a time: down goes ahead, up goes back. In Month view it moves a month.
 * Double-click a row, or right-click it and choose View details, to open its details under the list; Esc or ✕ closes them. Click a selected row again to deselect it. Right-click a row to mark it done or hide it.
 * Drag a target set's header to plan its targets one after another, in order.
+* The To do tab keeps names of targets you want to shoot some day. Type a name and press Enter, tick it when done, double-click it to rename. If a target of that name is in your sequences, the entry shows its sequence; click that to open the target.
 * ✓ done, ◐ partly done, ✗ missed. Finished events are faded.
 * A dashed outline with ⚠ means part of the event lies outside the target's conditions.
 * The strip at the right of each night shows when frames were actually taken.")]

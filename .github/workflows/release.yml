@@ -1,4 +1,4 @@
-# Builds and tests every push to main. When the version in AssemblyInfo.cs has no release yet, it also:
+# Builds and tests every push, on any branch. On main, when the version in AssemblyInfo.cs has no release yet, it also:
 #   1. packs TargetBoard.dll into TargetBoard-<version>.zip and publishes it as GitHub release v<version>;
 #   2. adds that version to the nina-repo branch, which NINA reads as a plugin repository
 #      (https://raw.githubusercontent.com/<owner>/<repo>/nina-repo), so NINA offers it as an update.
@@ -8,14 +8,14 @@ name: Build and release
 
 on:
   push:
-    branches: [main]
+    branches: ['**', '!nina-repo']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -49,7 +49,7 @@ jobs:
             echo "Version $v is already released; this run only builds and tests."
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
-            echo "Version $v is new; this run releases it."
+            echo "Version $v is new; a run on main releases it."
           fi
 
       - name: Run the tests
@@ -59,17 +59,17 @@ jobs:
         run: dotnet build src/TargetBoard/TargetBoard.csproj -c Release -p:SkipNinaDeploy=true
 
       - name: Pack the plugin and write its manifest
-        if: steps.version.outputs.new == 'true'
+        if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
         run: python build/release.py package --repo "$GITHUB_REPOSITORY" --dll src/TargetBoard/bin/Release/net8.0-windows/TargetBoard.dll --out dist
 
       - name: Publish the release
-        if: steps.version.outputs.new == 'true'
+        if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
         run: |
           v="${{ steps.version.outputs.version }}"
           gh release create "v$v" "dist/TargetBoard-$v.zip" --target "$GITHUB_SHA" --title "Target Board $v" --notes-file dist/notes.md
 
       - name: Publish the manifest for NINA
-        if: steps.version.outputs.new == 'true'
+        if: steps.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
         run: |
           v="${{ steps.version.outputs.version }}"
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"

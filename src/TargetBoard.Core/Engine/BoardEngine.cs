@@ -15,7 +15,7 @@ namespace TargetBoard.Core.Engine {
     /// The board's state and rules, with no UI or NINA types in it.
     /// All public members are thread-safe; the plugin calls scans and snapshot builds from background tasks.
     /// </summary>
-    public sealed class BoardEngine {
+    public sealed partial class BoardEngine {
         private readonly object sync = new();
         private readonly Func<DateTime> utcNow;
         private readonly Dictionary<string, List<TimeRange>> windowCache = new();

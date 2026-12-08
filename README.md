@@ -13,7 +13,7 @@ Target Board looks at your sequences; it has no way to change them.
 - **Sequence files.** It opens `.json`, `.xml` and `.ninaTargetSet` files only to read them. It never saves, edits, creates, renames, moves or deletes them.
 - **Sequences open in NINA.** It does not add or remove targets, or change exposures, counts, filters or conditions in either of NINA's sequencers.
 - **Running.** It does not load, start, stop or skip a sequence, and it does not touch your equipment. The calendar is a plan for you to follow; NINA does not act on it. You load and run your sequences in NINA as usual.
-- **The board's own settings.** Conditions you set on a target, **Mark as done**, **Hide**, colors and notes live in the board's own files. They change what the board shows and plans, not the sequence.
+- **The board's own settings.** Conditions you set on a target, **Mark as done**, **Hide**, colors, notes and the to-do list live in the board's own files. They change what the board shows and plans, not the sequence.
 
 From NINA it reads your profile's location, custom horizon and twilight times, the details of each light frame NINA saves, and which sequence file is running. It writes only its own files, in `Documents\N.I.N.A\TargetBoard` (see [Where the data lives](#where-the-data-lives)).
 
@@ -31,6 +31,7 @@ To change a sequence, edit and save it in NINA. The board reads the saved file a
 - **Shows the filters.** Double-click an event to see which frames it will take, or took.
 - **Groups target sets.** The targets of a `.ninaTargetSet` sit under one row. Drag that row onto a night to plan the whole set in order.
 - **Tracks progress.** Progress comes from the sequence's own loop counters, NINA's per-target exposure counts, and every light frame NINA saves while the plugin runs.
+- **Keeps a to-do list.** A **To do** tab holds names of targets you want to shoot some day, before any sequence exists.
 - **Keeps history.** It records the date each filter line was finished (for example *Ha 300s complete 20/20*) and the date the whole target was finished. Finished work shows on the calendar as "done" sessions on the night it happened.
 
 ## Install
@@ -72,6 +73,15 @@ The target list runs down the left side of the panel and the calendar fills the 
 - **Right-click** a target for **Mark as done** and **Hide**. Right-click a set's row to do either for every target in the set.
 - Click a selected row again to deselect it.
 - The mouse wheel speed and smooth scrolling are under **Target list** in the settings. 1× is Windows' usual step of three lines; lower is slower.
+
+**To do (left, second tab).** A list of target names you want to shoot some day. It needs no sequence and has nothing to do with the plan.
+
+- Type a name in the box at the top and press **Enter** (or **Add**). New names go to the top.
+- Tick a name when it's done; ticked names move to the bottom. **Clear done** removes them.
+- Double-click a name to rename it. Right-click for **Rename**, **Mark as done**, **Remove** and, when there is one, **Show in Targets**. The ✕ that shows on hover removes a name too.
+- The same name is never listed twice. Case, spaces and dashes don't count, so "M 31", "m31" and "M-31" are one name. Adding a ticked name puts it back on the list.
+- If a target with that name is in your sequences, the entry shows *Sequence: …* under it. Click it to open the target, with its details, in the **Targets** tab.
+- Ctrl+Z does not undo changes to this list.
 
 **Planning.**
 - Drag a target from the list onto a night. In Night and Week views it starts where you drop it; in Month view it takes the first free slot that night.
@@ -131,7 +141,7 @@ Everything is in `Documents\N.I.N.A\TargetBoard`, next to NINA's own `Targets` a
 
 | File | Contents |
 |---|---|
-| `board.json` | Settings, target colors, conditions and notes, and your planned events |
+| `board.json` | Settings, target colors, conditions and notes, your planned events, and the to-do list |
 | `history.json` | Progress snapshots and completion milestones with dates |
 | `captures.jsonl` | One line per light frame NINA saved (time, target, filter, exposure, and the file NINA was running) |
 | `undo.json` | The last 30 changes to the plan, so Ctrl+Z still works after NINA restarts |
@@ -159,14 +169,14 @@ Raise `AssemblyVersion` (and `AssemblyFileVersion`) in `src/TargetBoard/Properti
 2. packs `TargetBoard.dll` into `TargetBoard-<version>.zip` and publishes it as release `v<version>`, with the changelog section as its notes;
 3. adds the version to the `nina-repo` branch, which NINA reads as a plugin repository.
 
-A push that doesn't change the version only builds and tests. `build/release.py` does the packing; it checks the plugin details against NINA's manifest rules and stops the release if they fail.
+A push that doesn't change the version, or a push to any other branch, only builds and tests. `build/release.py` does the packing; it checks the plugin details against NINA's manifest rules and stops the release if they fail.
 
 ## Project layout
 
 ```
 TargetBoard.sln
 build/release.py             Packs a release and writes the manifest NINA's plugin manager reads
-.github/workflows/           Build, test and release on every push to main
+.github/workflows/           Build and test every push; release from main
 src/TargetBoard.Core/        Plain .NET 8 library: sequence reader, sky math, placement rules, history, storage
 src/TargetBoard/             The NINA plugin (WPF). Compiles the Core sources into one DLL.
   TargetBoardPlugin.cs       Plugin entry point and options page
